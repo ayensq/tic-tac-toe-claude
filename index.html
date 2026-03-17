@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tic-Tac-Toe</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    :root {
+      --bg: #1c1c1e;
+      --surface: #2a2a2e;
+      --border: rgba(255, 255, 255, 0.1);
+      --border-hover: rgba(255, 255, 255, 0.22);
+      --x-color: #FF6B6B;
+      --o-color: #4ECDC4;
+      --text: #f0f0f5;
+      --muted: #7a7a90;
+      --radius: 14px;
+      --cell-size: min(28vw, 130px);
+      --board-shadow: 0 24px 64px rgba(0, 0, 0, 0.55), 0 4px 16px rgba(0, 0, 0, 0.3);
+    }
+
+    body {
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      gap: 28px;
+      padding: 24px;
+    }
+
+    h1 {
+      font-size: 1.1rem;
+      font-weight: 500;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    /* Celebration emoji */
+    #emoji {
+      font-size: 2.4rem;
+      height: 2.8rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      transform: scale(0.4) translateY(-16px);
+      transition: opacity 0.05s;
+      pointer-events: none;
+      margin-bottom: -10px;
+    }
+
+    #emoji.visible {
+      opacity: 1;
+      animation: emoji-in 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) forwards,
+                 emoji-bounce 1.1s 0.45s ease-in-out infinite;
+    }
+
+    @keyframes emoji-in {
+      from { transform: scale(0.3) translateY(-20px); opacity: 0; }
+      to   { transform: scale(1) translateY(0);       opacity: 1; }
+    }
+
+    @keyframes emoji-bounce {
+      0%, 100% { transform: translateY(0); }
+      50%       { transform: translateY(-9px); }
+    }
+
+    /* Mode toggle */
+    #mode-toggle {
+      display: flex;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 99px;
+      padding: 4px;
+      gap: 2px;
+    }
+
+    .mode-btn {
+      background: none;
+      border: none;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 0.8rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      padding: 7px 18px;
+      border-radius: 99px;
+      cursor: pointer;
+      transition: background 0.2s, color 0.2s;
+      white-space: nowrap;
+    }
+
+    .mode-btn.active {
+      background: rgba(255, 255, 255, 0.1);
+      color: var(--text);
+    }
+
+    .mode-btn:hover:not(.active) {
+      color: rgba(240, 240, 245, 0.7);
+    }
+
+    /* Status */
+    #status {
+      font-size: 1.1rem;
+      font-weight: 600;
+      height: 1.6em;
+    }
+
+    #status .x { color: var(--x-color); }
+    #status .o { color: var(--o-color); }
+
+    /* Board */
+    #board {
+      position: relative;
+      display: grid;
+      grid-template-columns: repeat(3, var(--cell-size));
+      grid-template-rows: repeat(3, var(--cell-size));
+      gap: 10px;
+      padding: 14px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border);
+      border-radius: calc(var(--radius) + 6px);
+      box-shadow: var(--board-shadow);
+    }
+
+    #board.thinking,
+    #board.disabled {
+      pointer-events: none;
+    }
+
+    /* Dim non-winning cells after a win */
+    #board.disabled .cell:not(.win) {
+      opacity: 0.35;
+      transition: opacity 0.4s ease;
+    }
+
+    /* Board shake on draw */
+    #board.shake {
+      animation: shake 0.55s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+    }
+
+    @keyframes shake {
+      0%, 100% { transform: translateX(0)    rotate(0); }
+      15%       { transform: translateX(-7px) rotate(-1deg); }
+      30%       { transform: translateX(7px)  rotate(1deg); }
+      45%       { transform: translateX(-5px) rotate(-0.7deg); }
+      60%       { transform: translateX(5px)  rotate(0.7deg); }
+      75%       { transform: translateX(-3px); }
+      90%       { transform: translateX(3px); }
+    }
+
+    /* Win line SVG (injected by JS) */
+    #win-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      overflow: visible;
+    }
+
+    #win-svg line {
+      transition: stroke-dashoffset 0.42s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .cell {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: calc(var(--cell-size) * 0.42);
+      font-weight: 700;
+      transition: background 0.18s, transform 0.15s, border-color 0.18s, box-shadow 0.18s;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .cell:hover:not(.taken) {
+      background: #32323a;
+      border-color: var(--border-hover);
+      transform: scale(1.04);
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+    }
+
+    .cell.taken {
+      cursor: default;
+    }
+
+    .cell.x { color: var(--x-color); }
+    .cell.o { color: var(--o-color); }
+
+    .cell.win {
+      border-color: currentColor;
+      box-shadow: 0 0 0 1px currentColor, 0 4px 24px rgba(0, 0, 0, 0.4);
+      animation: pop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    @keyframes pop {
+      0%   { transform: scale(0.88); }
+      100% { transform: scale(1); }
+    }
+
+    .cell.placed {
+      animation: place 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    @keyframes place {
+      0%   { transform: scale(0.5); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    /* Play Again */
+    #reset {
+      background: none;
+      border: 1.5px solid var(--border);
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 0.85rem;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      padding: 10px 28px;
+      border-radius: 99px;
+      cursor: pointer;
+      transition: border-color 0.15s, color 0.15s, background 0.15s;
+    }
+
+    #reset:hover {
+      border-color: var(--text);
+      color: var(--text);
+      background: rgba(255,255,255,0.04);
+    }
+
+    #reset:active {
+      transform: scale(0.97);
+    }
+  </style>
+</head>
+<body>
+
+  <h1>Tic-Tac-Toe</h1>
+
+  <div id="emoji" aria-hidden="true"></div>
+
+  <div id="mode-toggle" role="group" aria-label="Game mode">
+    <button class="mode-btn active" data-mode="2p">2 Players</button>
+    <button class="mode-btn" data-mode="cpu">vs Computer</button>
+  </div>
+
+  <div id="status" aria-live="polite"></div>
+
+  <div id="board" role="grid" aria-label="Tic-Tac-Toe board">
+    <!-- cells injected by JS -->
+  </div>
+
+  <button id="reset">Play Again</button>
+
+  <script>
+    const WINS = [
+      [0,1,2],[3,4,5],[6,7,8],
+      [0,3,6],[1,4,7],[2,5,8],
+      [0,4,8],[2,4,6]
+    ];
+
+    let board, current, gameOver, vsComputer;
+
+    const boardEl  = document.getElementById('board');
+    const statusEl = document.getElementById('status');
+    const resetBtn = document.getElementById('reset');
+    const emojiEl  = document.getElementById('emoji');
+
+    // ── Mode toggle ───────────────────────────────────────────────
+    document.getElementById('mode-toggle').addEventListener('click', e => {
+      const btn = e.target.closest('.mode-btn');
+      if (!btn) return;
+      document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      vsComputer = btn.dataset.mode === 'cpu';
+      init();
+    });
+
+    vsComputer = false;
+
+    // ── Minimax ───────────────────────────────────────────────────
+    function checkWinner(b) {
+      for (const [a, i, c] of WINS) {
+        if (b[a] && b[a] === b[i] && b[a] === b[c]) return b[a];
+      }
+      return null;
+    }
+
+    function minimax(b, depth, isMaximising) {
+      const win = checkWinner(b);
+      if (win === 'O') return 10 - depth;
+      if (win === 'X') return depth - 10;
+      if (b.every(Boolean)) return 0;
+
+      if (isMaximising) {
+        let best = -Infinity;
+        for (let i = 0; i < 9; i++) {
+          if (!b[i]) { b[i] = 'O'; best = Math.max(best, minimax(b, depth + 1, false)); b[i] = null; }
+        }
+        return best;
+      } else {
+        let best = Infinity;
+        for (let i = 0; i < 9; i++) {
+          if (!b[i]) { b[i] = 'X'; best = Math.min(best, minimax(b, depth + 1, true)); b[i] = null; }
+        }
+        return best;
+      }
+    }
+
+    function bestMove(b) {
+      let best = -Infinity, move = -1;
+      for (let i = 0; i < 9; i++) {
+        if (!b[i]) {
+          b[i] = 'O';
+          const s = minimax(b, 0, false);
+          b[i] = null;
+          if (s > best) { best = s; move = i; }
+        }
+      }
+      return move;
+    }
+
+    // ── Win line ──────────────────────────────────────────────────
+    function drawWinLine(winLine, player) {
+      const color = player === 'X' ? '#FF6B6B' : '#4ECDC4';
+      const cellEls   = cells();
+      const boardRect = boardEl.getBoundingClientRect();
+      const r0 = cellEls[winLine[0]].getBoundingClientRect();
+      const r2 = cellEls[winLine[2]].getBoundingClientRect();
+
+      const x1 = r0.left + r0.width  / 2 - boardRect.left;
+      const y1 = r0.top  + r0.height / 2 - boardRect.top;
+      const x2 = r2.left + r2.width  / 2 - boardRect.left;
+      const y2 = r2.top  + r2.height / 2 - boardRect.top;
+      const len = Math.hypot(x2 - x1, y2 - y1);
+
+      const svg  = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.id = 'win-svg';
+
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      line.setAttribute('x1', x1); line.setAttribute('y1', y1);
+      line.setAttribute('x2', x2); line.setAttribute('y2', y2);
+      line.setAttribute('stroke', color);
+      line.setAttribute('stroke-width', '5');
+      line.setAttribute('stroke-linecap', 'round');
+      line.setAttribute('stroke-dasharray', len);
+      line.setAttribute('stroke-dashoffset', len);
+
+      svg.appendChild(line);
+      boardEl.appendChild(svg);
+
+      // Two rAFs ensure the initial dashoffset is painted before we transition it
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        line.style.strokeDashoffset = '0';
+      }));
+    }
+
+    // ── Celebrations ──────────────────────────────────────────────
+    const WIN_EMOJIS = ['🎉', '🏆', '🎊', '⭐', '🥳'];
+
+    function celebrate() {
+      emojiEl.textContent = WIN_EMOJIS[Math.floor(Math.random() * WIN_EMOJIS.length)];
+      emojiEl.classList.remove('visible');
+      // Force reflow so the animation restarts cleanly
+      void emojiEl.offsetWidth;
+      emojiEl.classList.add('visible');
+    }
+
+    function hideEmoji() {
+      emojiEl.classList.remove('visible');
+      emojiEl.textContent = '';
+    }
+
+    function shakeBoard() {
+      boardEl.classList.remove('shake');
+      void boardEl.offsetWidth;
+      boardEl.classList.add('shake');
+      boardEl.addEventListener('animationend', () => boardEl.classList.remove('shake'), { once: true });
+    }
+
+    // ── Game logic ────────────────────────────────────────────────
+    function init() {
+      board    = Array(9).fill(null);
+      current  = 'X';
+      gameOver = false;
+
+      boardEl.classList.remove('thinking', 'disabled', 'shake');
+      hideEmoji();
+
+      const existing = document.getElementById('win-svg');
+      if (existing) existing.remove();
+
+      boardEl.innerHTML = '';
+      for (let i = 0; i < 9; i++) {
+        const cell = document.createElement('div');
+        cell.classList.add('cell');
+        cell.setAttribute('role', 'gridcell');
+        cell.setAttribute('aria-label', `Cell ${i + 1}`);
+        cell.dataset.i = i;
+        cell.addEventListener('click', onCellClick);
+        boardEl.appendChild(cell);
+      }
+
+      setStatus('turn');
+    }
+
+    function place(i, player) {
+      board[i] = player;
+      const cell = cells()[i];
+      cell.textContent = player;
+      cell.classList.add('taken', player.toLowerCase(), 'placed');
+      cell.setAttribute('aria-label', `Cell ${i + 1}: ${player}`);
+    }
+
+    function onCellClick(e) {
+      const i = +e.currentTarget.dataset.i;
+      if (gameOver || board[i]) return;
+
+      place(i, current);
+      if (resolve()) return;
+
+      if (vsComputer) {
+        current = 'O';
+        setStatus('turn');
+        boardEl.classList.add('thinking');
+
+        setTimeout(() => {
+          const move = bestMove(board);
+          place(move, 'O');
+          boardEl.classList.remove('thinking');
+          if (!resolve()) {
+            current = 'X';
+            setStatus('turn');
+          }
+        }, 280);
+      } else {
+        current = current === 'X' ? 'O' : 'X';
+        setStatus('turn');
+      }
+    }
+
+    function resolve() {
+      const winLine = getWin();
+      if (winLine) {
+        gameOver = true;
+        winLine.forEach(idx => cells()[idx].classList.add('win'));
+        // Small delay so the win-cell pop animation plays before the line draws
+        setTimeout(() => {
+          drawWinLine(winLine, current);
+          boardEl.classList.add('disabled');
+          celebrate();
+          setStatus('win');
+        }, 120);
+        return true;
+      }
+      if (board.every(Boolean)) {
+        gameOver = true;
+        boardEl.classList.add('disabled');
+        shakeBoard();
+        setStatus('draw');
+        return true;
+      }
+      return false;
+    }
+
+    function getWin() {
+      return WINS.find(([a, b, c]) =>
+        board[a] && board[a] === board[b] && board[a] === board[c]
+      ) || null;
+    }
+
+    function cells() {
+      return boardEl.querySelectorAll('.cell');
+    }
+
+    function tag(player) {
+      const label = vsComputer && player === 'O' ? 'Computer' : player;
+      return `<span class="${player.toLowerCase()}">${label}</span>`;
+    }
+
+    function setStatus(type) {
+      if (type === 'turn') {
+        if (vsComputer && current === 'O') {
+          statusEl.innerHTML = `<span class="o">Computer</span> is thinking…`;
+        } else {
+          statusEl.innerHTML = `${tag(current)}'s turn`;
+        }
+      } else if (type === 'win') {
+        statusEl.innerHTML = `${tag(current)} wins!`;
+      } else {
+        statusEl.innerHTML = `Cat's game! 🐱`;
+      }
+    }
+
+    resetBtn.addEventListener('click', init);
+    init();
+  </script>
+</body>
+</html>
